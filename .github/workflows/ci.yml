@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.12', '3.13']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Test and compile source
+        run: |
+          python -m unittest discover -s tests -v
+          python -m compileall -q ies_b2c tests tools
+      - name: Verify clean source delivery
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          python tools/package_source.py "$work/source.zip"
+          python -m zipfile -e "$work/source.zip" "$work/source"
+          cd "$work/source"
+          python -m unittest discover -s tests -v
+          python -m compileall -q ies_b2c tests tools
+          sha256sum examples/*.ies > "$work/inputs.sha256"
+          python -m ies_b2c check examples/constant-b.ies
+          python -m ies_b2c convert examples/constant-b.ies --out result
+          python -m ies_b2c convert examples/asymmetric-b.ies --out finer --step 1.25
+          python -m ies_b2c convert examples/geometry-b.ies --out point --geometry point
+          sha256sum -c "$work/inputs.sha256"
+          python - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+          for directory, source in [('result', 'constant-b.ies'),
+                                    ('finer', 'asymmetric-b.ies'),
+                                    ('point', 'geometry-b.ies')]:
+              path = Path(directory)
+              assert {p.name for p in path.iterdir()} == {'converted.ies', 'conversion.json'}
+              report = json.loads((path / 'conversion.json').read_text())
+              assert report['output_sha256'] == hashlib.sha256((path / 'converted.ies').read_bytes()).hexdigest()
+              assert report['input_sha256'] == hashlib.sha256((Path('examples') / source).read_bytes()).hexdigest()
+          PY
+          python tools/package_source.py "$work/rebuilt.zip"
+          cmp "$work/source.zip" "$work/rebuilt.zip"
