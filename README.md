@@ -1,5 +1,9 @@
 # IES B2C
 
+**Interactive demo** · [Trace a ray across Type B and Type C grids](https://loaff123.github.io/ies-b2c/)
+
+**交互演示** · [查看同一条光线在 B 型与 C 型坐标中的位置](https://loaff123.github.io/ies-b2c/#zh)
+
 Offline, fixed-orientation LM-63-2002 Type B → Type C converter and Python library. This small tool performs spherical remapping, not renderer-specific flipping. It is not a photometric certificate, and no renderer compatibility is claimed.
 
 ## Run without installation
